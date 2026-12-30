@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0c0a07">
+<title>Les Oscars de la bande</title>
+<style>
+  :root{--gold:#d9b25f;--gold2:#f3d58c;--text:#f4ecdb;--muted:#a8997c;--line:#3a2f1d}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html{background:#0c0a07}
+  body{margin:0;min-height:100svh;color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+    background:radial-gradient(ellipse 120% 60% at 50% 0,#3d2b0d 0%,#0c0a07 75%) no-repeat;
+    padding:max(28px,env(safe-area-inset-top)) 20px max(32px,env(safe-area-inset-bottom));display:flex;justify-content:center}
+  main{width:100%;max-width:460px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+  .cup{font-size:84px;line-height:1.1}
+  .plate{width:100%;margin-top:14px;padding:26px 18px;border-radius:6px;color:#2b1d04;
+    background:linear-gradient(135deg,#a97c2c 0%,#f3d58c 32%,#c99a44 55%,#f7e2a8 78%,#a97c2c 100%);
+    box-shadow:0 14px 40px rgba(0,0,0,.6),inset 0 0 0 5px rgba(0,0,0,0),inset 0 0 0 6px rgba(43,29,4,.45)}
+  .cat{font-size:15px;font-weight:600;line-height:1.35;text-wrap:balance}
+  h1{font-family:Georgia,"Times New Roman",serif;font-weight:400;font-size:clamp(34px,11vw,52px);line-height:1.08;margin:10px 0 0;text-wrap:balance;overflow-wrap:anywhere}
+  .t{font-family:Georgia,serif;font-style:italic;font-size:18px;line-height:1.35;margin:12px 0 0;text-wrap:balance}
+  .media{width:100%;margin-top:22px}
+  video,.media img{width:100%;max-height:75svh;object-fit:contain;border-radius:12px;background:#000;display:block}
+  button{font:inherit;font-weight:600;font-size:17px;width:100%;padding:16px;border:0;border-radius:12px;color:#2a1d05;cursor:pointer;background:linear-gradient(180deg,var(--gold2),var(--gold))}
+  button:disabled{opacity:.75}
+  button:focus-visible{outline:3px solid #fff;outline-offset:3px}
+  .note{color:var(--muted);font-size:15px;line-height:1.5;margin:18px 0 0;text-wrap:balance}
+  .foot{color:var(--muted);font-size:13px;margin-top:28px}
+  .c{position:fixed;top:-20px;width:8px;height:14px;pointer-events:none;animation:f linear forwards}
+  @keyframes f{to{transform:translateY(112vh) rotate(720deg)}}
+  @keyframes up{from{opacity:0;transform:translateY(16px)}}
+  .cup,.plate,.media{animation:up .6s ease-out both}.plate{animation-delay:.12s}.media{animation-delay:.3s}
+  @media (prefers-reduced-motion:reduce){*{animation:none!important}.c{display:none}}
+</style>
+</head>
+<body>
+<main id="m" aria-live="polite"></main>
+<script>
+/* Chaque puce ouvre #numéro.clé. Les fichiers d/ (texte), v/ (vidéo) et p/ (photo) sont chiffrés :
+   sans la clé écrite sur la puce, on ne peut rien lire. */
+const m = document.getElementById("m");
+const el = (t, c, x) => { const e = document.createElement(t); if(c) e.className = c; if(x != null) e.textContent = x; return e; };
+let key, n, blobs = [];
+class Absent extends Error {}
+async function lire(chemin, avance){
+  const r = await fetch(chemin, {cache:"no-cache"});
+  if(r.status === 404) throw new Absent(); if(!r.ok) throw new Error(r.status);
+  let b;
+  if(avance && r.body){
+    const total = +r.headers.get("content-length") || 0, rd = r.body.getReader(), morceaux = []; let lu = 0;
+    for(;;){ const {done, value} = await rd.read(); if(done) break; morceaux.push(value); lu += value.length; if(total) avance(Math.min(99, Math.round(lu*100/total))); }
+    b = new Uint8Array(await new Blob(morceaux).arrayBuffer());
+  } else b = new Uint8Array(await r.arrayBuffer());
+  return crypto.subtle.decrypt({name:"AES-GCM", iv:b.subarray(0,12)}, key, b.subarray(12));
+}
+const url = (buf, type) => { const u = URL.createObjectURL(new Blob([buf], {type})); blobs.push(u); return u; };
+function message(cup, titre, note, bouton){
+  m.replaceChildren(el("div","cup",cup)); const p = el("div","plate"); p.append(el("div","cat",titre)); m.append(p, el("p","note",note));
+  if(bouton){ const d = el("div","media"), b = el("button","","Réessayer"); b.onclick = ouvrir; d.append(b); m.append(d); }
+}
+async function ouvrir(){
+  blobs.forEach(u=>URL.revokeObjectURL(u)); blobs = [];
+  const h = location.hash.match(/^#(\d{1,3})\.([\w-]{10,})$/);
+  if(!h) return message("🏆","Les Oscars de la bande","Approche ton téléphone de la puce sous ton Oscar pour ouvrir sa page.");
+  n = h[1]; m.replaceChildren(el("div","cup","🏆"), el("p","note","Ouverture de l'enveloppe…"));
+  let d;
+  try{
+    key = await crypto.subtle.importKey("raw", await crypto.subtle.digest("SHA-256", new TextEncoder().encode(h[2])), "AES-GCM", false, ["decrypt"]);
+    d = JSON.parse(new TextDecoder().decode(await lire("d/" + n)));
+  }catch(e){
+    return e.name === "OperationError" || e instanceof Absent ? message("🤔","Cette puce n'est pas reconnue","Le lien est incomplet ou a été modifié.")
+      : message("📡","Pas de connexion","Vérifie ton réseau, puis réessaie.", true);
+  }
+  if(!d.nom) return message("🤫", d.cat, "Le gagnant n'a pas encore été dévoilé. Reviens après la cérémonie !");
+  document.title = "🏆 " + d.nom + " – " + d.cat;
+  const plate = el("div","plate"), media = el("div","media");
+  plate.append(el("div","cat",d.cat), el("h1","",d.nom)); if(d.titre) plate.append(el("p","t",d.titre));
+  m.replaceChildren(el("div","cup","🏆"), plate, media);
+  if(d.photo) lire("p/" + n).then(b=>{ const i = el("img"); i.alt = d.titre || d.nom; i.src = url(b, d.photo); media.prepend(i); if(d.video) i.style.marginBottom = "14px"; }).catch(()=>{});
+  if(d.video) video(media, d);
+  m.append(el("p","foot","Les Oscars de la bande · " + (d.an || 2026)));
+  confettis();
+}
+function video(media, d){
+  const b = el("button","","▶ Voir la vidéo"); media.append(b);
+  b.onclick = async ()=>{
+    b.disabled = true; b.textContent = "Chargement…";
+    try{
+      const v = el("video"); v.controls = true; v.playsInline = true;
+      v.src = url(await lire("v/" + n, p=>b.textContent = "Chargement… " + p + " %"), d.video);
+      b.replaceWith(v); v.play().catch(()=>{});
+    }catch(e){ b.disabled = false; b.textContent = "Échec du chargement. Réessayer"; }
+  };
+}
+function confettis(){
+  for(let i=0;i<60;i++){ const c = el("div","c"); c.style.cssText = `left:${Math.random()*100}vw;background:${["#f3d58c","#d9b25f","#fff","#b8312f"][i%4]};animation-duration:${2+Math.random()*2.5}s;animation-delay:${Math.random()*.6}s`;
+    document.body.append(c); setTimeout(()=>c.remove(), 5500); }
+}
+addEventListener("hashchange", ouvrir);
+ouvrir();
+</script>
+</body>
+</html>
