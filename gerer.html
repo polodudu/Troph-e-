@@ -36,9 +36,9 @@ const DEPOT = "polodudu/Troph-e-", MAX = 40e6;
 const m = document.getElementById("m");
 const mem = (k, v) => { try{ if(v === undefined) return localStorage.getItem(k); v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); }catch(e){ return null; } };
 function h(t, a, ...k){ const e = document.createElement(t); for(const x in a||{}) if(x.startsWith("on")) e[x] = a[x]; else if(a[x] != null && a[x] !== false) e.setAttribute(x, a[x]); e.append(...k.filter(x=>x != null && x !== false)); return e; }
-const lien = location.hash.match(/^#cles\.([\w.-]+)$/);
-if(lien){ mem("trophees_cles", lien[1]); history.replaceState(null, "", location.pathname); }
-const CLES = (mem("trophees_cles") || (lien ? lien[1] : "")).split(".").filter(Boolean);
+const lien = location.hash.match(/^#gerer\.([a-z0-9]{20,})$/);
+if(lien){ mem("trophees_maitre", lien[1]); mem("trophees_cles", null); history.replaceState(null, "", location.pathname); }
+let maitre = lien ? lien[1] : mem("trophees_maitre") || "", CLES = [];
 let jeton = mem("trophees_jeton") || "", fiches = [], sale = false;
 
 async function gh(chemin, methode, corps){
@@ -48,13 +48,16 @@ async function gh(chemin, methode, corps){
   return r.json();
 }
 const dit = e => e instanceof TypeError ? "Pas de connexion. Vérifie ton réseau." : e.message;
-const cle = n => crypto.subtle.digest("SHA-256", new TextEncoder().encode(CLES[n-1])).then(d=>crypto.subtle.importKey("raw", d, "AES-GCM", false, ["encrypt","decrypt"]));
+const cleDe = t => crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)).then(d=>crypto.subtle.importKey("raw", d, "AES-GCM", false, ["encrypt","decrypt"]));
+const cle = n => cleDe(CLES[n-1]);
 async function chiffre(n, data){ const iv = crypto.getRandomValues(new Uint8Array(12)); return new Blob([iv, await crypto.subtle.encrypt({name:"AES-GCM", iv}, await cle(n), data)]); }
 const b64 = blob => new Promise((ok,ko)=>{ const f = new FileReader(); f.onload = ()=>ok(f.result.split(",")[1]); f.onerror = ()=>ko(new Error("Fichier illisible.")); f.readAsDataURL(blob); });
-async function lisFiche(n){
-  const j = await gh("contents/d/" + n + "?ref=main"), b = Uint8Array.from(atob(j.content.replace(/\s/g,"")), c=>c.charCodeAt(0));
-  return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:"AES-GCM", iv:b.subarray(0,12)}, await cle(n), b.subarray(12))));
+async function dechiffre(chemin, k){
+  const j = await gh("contents/" + chemin + "?ref=main"), b = Uint8Array.from(atob(j.content.replace(/\s/g,"")), c=>c.charCodeAt(0));
+  try{ return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:"AES-GCM", iv:b.slice(0,12)}, k, b.slice(12)))); }
+  catch(e){ const x = new Error(chemin === "g" ? "Ce lien de gestion n'est pas le bon ou il est incomplet." : "Le trophée " + chemin.slice(2) + " est illisible."); x.lien = chemin === "g"; throw x; }
 }
+const lisFiche = async n => dechiffre("d/" + n, await cle(n));
 // Un seul envoi pour tous les fichiers d'un trophée : soit tout passe, soit rien
 async function envoie(fichiers, texte, etape){
   const tree = []; let i = 0;
@@ -81,8 +84,8 @@ function connexion(msg){
 }
 async function liste(){
   sale = false; m.replaceChildren(h("h1",null,"Gérer les trophées"), h("p",null,"Chargement…"));
-  try{ fiches = await Promise.all(CLES.map((_,i)=>lisFiche(i+1))); }
-  catch(e){ if(e.code) { return connexion(dit(e)); } return m.replaceChildren(h("h1",null,"Gérer les trophées"), h("p",{class:"err"}, e.name === "OperationError" ? "Le lien privé ne correspond pas à ces trophées." : dit(e)), h("button",{onclick:liste},"Réessayer")); }
+  try{ CLES = await dechiffre("g", await cleDe(maitre)); fiches = await Promise.all(CLES.map((_,i)=>lisFiche(i+1))); }
+  catch(e){ if(e.code) { return connexion(dit(e)); } return m.replaceChildren(h("h1",null,"Gérer les trophées"), h("p",{class:"err"}, dit(e)), h("button",{onclick:liste},"Réessayer")); }
   const ok = fiches.filter(f=>f.nom).length;
   m.replaceChildren(h("h1",null,"Gérer les trophées"), h("p",null, ok + " / " + fiches.length + " dévoilés. Choisis un trophée à remplir."),
     ...fiches.map((f,i)=>h("button",{class:"t"+(f.nom?" ok":""),onclick:()=>edite(i+1)}, h("span",null, h("b",null,(i+1) + ". " + f.cat),
@@ -131,7 +134,7 @@ function edite(n){
   sale = false; scrollTo(0,0);
 }
 addEventListener("beforeunload", e=>{ if(sale) e.preventDefault(); });
-if(!CLES.length) m.append(h("h1",null,"Gérer les trophées"), h("p",null,"Ouvre cette page avec ton lien privé, dans le fichier « Liens puces Oscars »."));
+if(!maitre) m.append(h("h1",null,"Gérer les trophées"), h("p",null,"Ouvre cette page avec ton lien privé, celui qui contient « #gerer. »."));
 else jeton ? liste() : connexion();
 </script>
 </body>

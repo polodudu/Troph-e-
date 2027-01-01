@@ -54,7 +54,7 @@ async function lire(chemin, avance){
     for(;;){ const {done, value} = await rd.read(); if(done) break; morceaux.push(value); lu += value.length; if(total) avance(Math.min(99, Math.round(lu*100/total))); }
     b = new Uint8Array(await new Blob(morceaux).arrayBuffer());
   } else b = new Uint8Array(await r.arrayBuffer());
-  return crypto.subtle.decrypt({name:"AES-GCM", iv:b.subarray(0,12)}, key, b.subarray(12));
+  return crypto.subtle.decrypt({name:"AES-GCM", iv:b.slice(0,12)}, key, b.slice(12));
 }
 const url = (buf, type) => { const u = URL.createObjectURL(new Blob([buf], {type})); blobs.push(u); return u; };
 function message(cup, titre, note, bouton){
